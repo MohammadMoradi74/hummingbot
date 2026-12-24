@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 import pandas as pd
-from pair_trade.historic_data import get_gold_etf_symbols, get_gold_etfs_info, load_archive
+from pair_trade.historic_data import get_gold_etf_symbols, get_gold_etfs_info, load_archive, download_daily
 from pair_trade.portfo_calculator import PortfolioCalculator  # noqa: F401 — kept for parity with original
 from pair_trade.return_calculator import MultiAssetMidRetProcessor
 from pair_trade.transition_tracker import TransitionTracker
@@ -393,21 +393,31 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
             self.logger().info(f"Cold start for {trading_day}")
             if self.config.exchange in {"mock", "mobin_mock"}:
                 data_dir = f"data/live-test/{self.config.current_date}/"
-                archive_orderbook = pd.read_parquet(os.path.join(data_dir, "archive_orderbook.parquet"))
-                archive_orderbook = archive_orderbook.loc[
-                    archive_orderbook.index.to_frame()["symbol"].isin(self.symbols)
-                ]
+                if self.config.n < 1:
+                    archive_orderbook = None
+                else:
+                    archive_orderbook = pd.read_parquet(os.path.join(data_dir, "archive_orderbook.parquet"))
+                    archive_orderbook = archive_orderbook.loc[
+                        archive_orderbook.index.to_frame()["symbol"].isin(self.symbols)
+                    ]
                 daily = pd.read_parquet(os.path.join(data_dir, "archive_daily.parquet"))
                 daily = daily.loc[daily.index.to_frame()["symbol"].isin(self.symbols)]
+                as_of = pd.Timestamp(self.config.current_date).normalize()
+                dates = pd.to_datetime(daily.index.get_level_values("date")).normalize()
+                daily = daily.loc[dates < as_of]
             else:
                 # Match pair_trading_live: orderbook 30d, daily 100d, both end yesterday
                 today = date.today()
                 yesterday = (today - timedelta(days=1)).strftime("%Y-%m-%d")
-                ob_start = (today - timedelta(days=int(self.config.n))).strftime("%Y-%m-%d")
                 daily_start = (today - timedelta(days=100)).strftime("%Y-%m-%d")
-                archive_orderbook, daily = load_archive(
-                    self.symbols, daily_start, yesterday, ob_start, yesterday, utc=True
-                )
+                if self.config.n < 1:
+                    archive_orderbook = None
+                    daily = download_daily(self.symbols, start_date=daily_start, end_date=yesterday)
+                else:
+                    ob_start = (today - timedelta(days=int(self.config.n))).strftime("%Y-%m-%d")
+                    archive_orderbook, daily = load_archive(
+                        self.symbols, daily_start, yesterday, ob_start, yesterday, utc=True
+                    )
 
             self.ret_processor = MultiAssetMidRetProcessor(
                 self.symbols,
