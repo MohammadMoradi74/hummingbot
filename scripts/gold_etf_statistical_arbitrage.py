@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 import pandas as pd
-from pair_trade.historic_data import download_daily, get_gold_etf_symbols, get_gold_etfs_info, load_orderbook
+from pair_trade.historic_data import get_gold_etf_symbols, get_gold_etfs_info, load_archive
 from pair_trade.portfo_calculator import PortfolioCalculator  # noqa: F401 — kept for parity with original
 from pair_trade.return_calculator import MultiAssetMidRetProcessor
 from pair_trade.transition_tracker import TransitionTracker
@@ -405,9 +405,8 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
                 yesterday = (today - timedelta(days=1)).strftime("%Y-%m-%d")
                 ob_start = (today - timedelta(days=int(self.config.n))).strftime("%Y-%m-%d")
                 daily_start = (today - timedelta(days=100)).strftime("%Y-%m-%d")
-                daily = download_daily(self.symbols, daily_start, yesterday)
-                archive_orderbook = load_orderbook(
-                    self.symbols, ob_start, yesterday, utc=True
+                archive_orderbook, daily = load_archive(
+                    self.symbols, daily_start, yesterday, ob_start, yesterday, utc=True
                 )
 
             self.ret_processor = MultiAssetMidRetProcessor(

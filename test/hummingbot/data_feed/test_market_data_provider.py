@@ -523,7 +523,7 @@ class TestMarketDataProvider(IsolatedAsyncioWrapperTestCase):
             mock_feed.candles_df = cached_data
 
             # Create a mock that will fail if called
-            mock_historical = AsyncMock(side_effect=AssertionError("get_historical_candles should not be called"))
+            mock_historical = AsyncMock(side_effect=AssertionError("conget_historical_candles should not be called"))
             mock_feed.get_historical_candles = mock_historical
 
             mock_get_feed.return_value = mock_feed
