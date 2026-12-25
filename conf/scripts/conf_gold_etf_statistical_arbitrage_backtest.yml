@@ -1,0 +1,22 @@
+script_file_name: gold_etf_statistical_arbitrage.py
+exchange: mock
+
+# trading_pairs omitted on purpose — loaded dynamically from get_gold_etf_symbols()
+
+current_date: '2026-08-24'
+
+n: 0
+half_life: 5d
+freq: 5s
+start_time: '08:32:00'
+end_time: '14:28:00'
+compute_level: 1
+n_slots: 3
+base_threshold: 0.005
+
+order_timeout_s: 90.0
+buy_slippage_bps: 30.0
+buy_slippage_step_bps: 20.0
+max_buy_retries: 10
+min_quote_to_spend: 1_000_000
+spend_factor: 0.995

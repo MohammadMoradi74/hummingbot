@@ -1,0 +1,22 @@
+script_file_name: gold_etf_statistical_arbitrage.py
+exchange: mofid
+
+# trading_pairs omitted on purpose — loaded dynamically from get_gold_etf_symbols()
+
+current_date: '2025-02-11'
+
+n: 0
+half_life: 5d
+freq: 5s
+start_time: '08:32:00'
+end_time: '14:28:00'
+compute_level: 0
+n_slots: 4
+base_threshold: 0.006
+
+order_timeout_s: 30.0
+buy_slippage_bps: 10.0
+buy_slippage_step_bps: 5.0
+max_buy_retries: 5
+min_quote_to_spend: 5_000_000
+spend_factor: 0.997
