@@ -348,6 +348,16 @@ def _safe_info(logger, msg):
             pass
 
 
+def _days_ago(value):
+    """Calendar-day distance from a timestamp/date to today."""
+    if value is None:
+        return None
+    ts = pd.Timestamp(value)
+    if pd.isna(ts):
+        return None
+    return (date.today() - ts.date()).days
+
+
 def _log_frame_coverage(logger, label, df):
     """Log unique symbols and min/max time for a loaded MultiIndex frame."""
     try:
@@ -371,7 +381,10 @@ def _log_frame_coverage(logger, label, df):
             if len(times):
                 tmin, tmax = times.min(), times.max()
             break
-        logger.info(f"{label}: rows={len(df)} symbols={symbols} min={tmin} max={tmax}")
+        logger.info(
+            f"{label}: rows={len(df)} symbols={symbols} "
+            f"min={tmin} ({_days_ago(tmin)}d) max={tmax} ({_days_ago(tmax)}d)"
+        )
     except Exception as exc:
         try:
             logger.warning("Init diagnostic log failed for %s: %s", label, exc)
