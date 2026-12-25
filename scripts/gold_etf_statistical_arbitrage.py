@@ -337,6 +337,48 @@ def save_checkpoint(strategy, state_dir: str, last_ts_ms: int):
         shutil.rmtree(backup)
 
 
+def _safe_info(logger, msg):
+    """Log init diagnostics without letting a log failure abort strategy start."""
+    try:
+        logger.info(msg)
+    except Exception as exc:
+        try:
+            logger.warning("Init diagnostic log failed: %s", exc)
+        except Exception:
+            pass
+
+
+def _log_frame_coverage(logger, label, df):
+    """Log unique symbols and min/max time for a loaded MultiIndex frame."""
+    try:
+        if not isinstance(df, pd.DataFrame):
+            return
+        names = [n for n in (df.index.names or []) if n]
+        if "symbol" in names:
+            symbols = sorted(df.index.get_level_values("symbol").unique().tolist())
+        elif "symbol" in df.columns:
+            symbols = sorted(df["symbol"].unique().tolist())
+        else:
+            symbols = []
+        tmin = tmax = None
+        for level in ("datetime", "date"):
+            if level in names:
+                times = df.index.get_level_values(level)
+            elif level in df.columns:
+                times = df[level]
+            else:
+                continue
+            if len(times):
+                tmin, tmax = times.min(), times.max()
+            break
+        logger.info(f"{label}: rows={len(df)} symbols={symbols} min={tmin} max={tmax}")
+    except Exception as exc:
+        try:
+            logger.warning("Init diagnostic log failed for %s: %s", label, exc)
+        except Exception:
+            pass
+
+
 class GoldEtfStatisticalArbitrage(StrategyV2Base):
     markets = {}
 
@@ -371,6 +413,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
 
         if resuming:
             self.logger().info(f"Resuming from {meta_path}")
+            _safe_info(self.logger(), f"state=resume state_dir={self.state_dir}")
             with open(meta_path) as f:
                 meta = json.load(f)
 
@@ -391,16 +434,21 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
             self._resume_after_ts_ms = int(meta["last_ts_ms"])
         else:
             self.logger().info(f"Cold start for {trading_day}")
+            _safe_info(self.logger(), f"state=cold_start trading_day={trading_day}")
             if self.config.exchange in {"mock", "mobin_mock"}:
                 data_dir = f"data/live-test/{self.config.current_date}/"
+                daily_path = os.path.join(data_dir, "archive_daily.parquet")
+                _safe_info(self.logger(), f"cold start mock daily path={daily_path}")
                 if self.config.n < 1:
                     archive_orderbook = None
                 else:
-                    archive_orderbook = pd.read_parquet(os.path.join(data_dir, "archive_orderbook.parquet"))
+                    orderbook_path = os.path.join(data_dir, "archive_orderbook.parquet")
+                    _safe_info(self.logger(), f"cold start mock orderbook path={orderbook_path}")
+                    archive_orderbook = pd.read_parquet(orderbook_path)
                     archive_orderbook = archive_orderbook.loc[
                         archive_orderbook.index.to_frame()["symbol"].isin(self.symbols)
                     ]
-                daily = pd.read_parquet(os.path.join(data_dir, "archive_daily.parquet"))
+                daily = pd.read_parquet(daily_path)
                 daily = daily.loc[daily.index.to_frame()["symbol"].isin(self.symbols)]
                 as_of = pd.Timestamp(self.config.current_date).normalize()
                 dates = pd.to_datetime(daily.index.get_level_values("date")).normalize()
@@ -418,6 +466,10 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
                     archive_orderbook, daily = load_archive(
                         self.symbols, daily_start, yesterday, ob_start, yesterday, utc=True
                     )
+
+            if isinstance(archive_orderbook, pd.DataFrame):
+                _log_frame_coverage(self.logger(), "archive_orderbook", archive_orderbook)
+            _log_frame_coverage(self.logger(), "daily", daily)
 
             self.ret_processor = MultiAssetMidRetProcessor(
                 self.symbols,
