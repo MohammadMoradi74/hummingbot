@@ -1,6 +1,6 @@
 script_file_name: gold_etf_statistical_arbitrage.py
 exchange: mofid
-
+# Hi
 # trading_pairs omitted on purpose — loaded dynamically from get_gold_etf_symbols()
 
 current_date: '2025-02-11'
