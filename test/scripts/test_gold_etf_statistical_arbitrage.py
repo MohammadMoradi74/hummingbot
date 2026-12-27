@@ -71,7 +71,11 @@ class TestMofidSellAllowed(unittest.TestCase):
 class TestMeetsOrderConstraints(unittest.TestCase):
     def _strategy_with_connector(self, total_base: Decimal, lot_step: Decimal = Decimal("1")):
         strategy = GoldEtfStatisticalArbitrage.__new__(GoldEtfStatisticalArbitrage)
-        rule = MagicMock(min_order_size=Decimal("1"), min_base_amount_increment=lot_step)
+        rule = MagicMock(
+            min_order_size=Decimal("1"),
+            max_order_size=Decimal("100000"),
+            min_base_amount_increment=lot_step,
+        )
         connector = MagicMock()
         connector.trading_rules = {"IRTKGANJ0001-IRR": rule}
         connector.get_balance.return_value = total_base
@@ -87,6 +91,20 @@ class TestMeetsOrderConstraints(unittest.TestCase):
         self.assertTrue(
             strategy.meets_order_constraints("IRTKGANJ0001-IRR", Decimal("50"), Decimal("100000"), side="buy")
         )
+        self.assertFalse(
+            strategy.meets_order_constraints("IRTKGANJ0001-IRR", Decimal("160479"), Decimal("42547"), side="buy")
+        )
+
+    def test_cap_to_max_order_size(self):
+        strategy = self._strategy_with_connector(Decimal("100"))
+        self.assertEqual(
+            Decimal("100000"),
+            strategy._cap_to_max_order_size("IRTKGANJ0001-IRR", Decimal("160479")),
+        )
+        self.assertEqual(
+            Decimal("50"),
+            strategy._cap_to_max_order_size("IRTKGANJ0001-IRR", Decimal("50")),
+        )
 
     def test_sell_uses_total_balance_not_available(self):
         strategy = self._strategy_with_connector(Decimal("19"))
@@ -98,7 +116,11 @@ class TestMeetsOrderConstraints(unittest.TestCase):
 class TestPairTradableGate(unittest.TestCase):
     def _strategy(self):
         strategy = GoldEtfStatisticalArbitrage.__new__(GoldEtfStatisticalArbitrage)
-        rule = MagicMock(min_order_size=Decimal("1"), min_base_amount_increment=Decimal("1"))
+        rule = MagicMock(
+            min_order_size=Decimal("1"),
+            max_order_size=Decimal("100000"),
+            min_base_amount_increment=Decimal("1"),
+        )
         connector = MagicMock()
         connector.trading_rules = {"IRTKGANJ0001-IRR": rule}
         strategy.connectors = {"mofid": connector}

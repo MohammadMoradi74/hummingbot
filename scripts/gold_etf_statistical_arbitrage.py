@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 import pandas as pd
-from pair_trade.historic_data import get_gold_etf_symbols, get_gold_etfs_info, load_archive, download_daily
+from pair_trade.historic_data import download_daily, get_gold_etf_symbols, get_gold_etfs_info, load_archive
 from pair_trade.portfo_calculator import PortfolioCalculator  # noqa: F401 — kept for parity with original
 from pair_trade.return_calculator import MultiAssetMidRetProcessor
 from pair_trade.transition_tracker import TransitionTracker
@@ -668,6 +668,21 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
     def _active_pairs(self) -> List[str]:
         return [p for p in self.config.trading_pairs if self._pair_tradable(p)]
 
+    def _cap_to_max_order_size(self, trading_pair: str, amount: Decimal) -> Decimal:
+        rule = self.connectors[self.config.exchange].trading_rules.get(trading_pair)
+        if rule is None:
+            return amount
+        try:
+            max_size = Decimal(str(rule.max_order_size))
+        except Exception:
+            return amount
+        if max_size > 0 and amount > max_size:
+            self.logger().info(
+                f"Cap {trading_pair} amount {amount} to max_order_size {max_size}"
+            )
+            return max_size
+        return amount
+
     def meets_order_constraints(self, trading_pair: str, amount: Decimal, price: Decimal, side: str) -> bool:
         connector = self.connectors[self.config.exchange]
         rule = connector.trading_rules.get(trading_pair)
@@ -675,6 +690,8 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
             return False
 
         if amount < rule.min_order_size:
+            return False
+        if amount > rule.max_order_size:
             return False
 
         notional = amount * price
@@ -699,6 +716,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
         price=s_decimal_nan,
         position_action=PositionAction.OPEN,
     ) -> str:
+        amount = self._cap_to_max_order_size(trading_pair, amount)
         if not self.meets_order_constraints(trading_pair, amount, price, side="buy"):
             self.logger().info(f"Skip buy {trading_pair}: amount={amount} price={price} below min notional")
             if self._metrics is not None:
@@ -718,6 +736,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
         price=s_decimal_nan,
         position_action=PositionAction.OPEN,
     ) -> str:
+        amount = self._cap_to_max_order_size(trading_pair, amount)
         if not self.meets_order_constraints(trading_pair, amount, price, side="sell"):
             self.logger().info(f"Skip sell {trading_pair}: amount={amount} price={price} below min notional")
             if self._metrics is not None:
@@ -793,6 +812,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
             return None
 
         buy_amount = remaining_quote / px
+        buy_amount = self._cap_to_max_order_size(buy_pair, buy_amount)
         if buy_amount <= Decimal("0"):
             return None
 
@@ -1067,6 +1087,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
                 sell_amt = available_sell_amount
 
             sell_amt = connector.quantize_order_amount(sell_pair, sell_amt)
+            sell_amt = self._cap_to_max_order_size(sell_pair, sell_amt)
             rotation_info["sell_amount"] = sell_amt
             if sell_amt <= 0:
                 continue
@@ -1414,6 +1435,7 @@ class GoldEtfStatisticalArbitrage(StrategyV2Base):
 
         quote_to_spend = quote_balance * Decimal(str(self.config.spend_factor))
         buy_amount = min(quote_to_spend, max(Decimal(str(max_value)) * Decimal("1.02"), MOFID_MIN_NOTIONAL)) / buy_px
+        buy_amount = self._cap_to_max_order_size(buy_pair, buy_amount)
 
         if buy_amount <= Decimal("0"):
             self.logger().warning(f"Computed buy_amount<=0 for {buy_pair}")

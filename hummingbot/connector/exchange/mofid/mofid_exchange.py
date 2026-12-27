@@ -117,6 +117,14 @@ class MofidExchange(ExchangePyBase):
     def supported_order_types(self):
         return [OrderType.LIMIT]
 
+    def quantize_order_amount(self, trading_pair: str, amount: Decimal) -> Decimal:
+        amount = super().quantize_order_amount(trading_pair, amount)
+        rule = self._trading_rules.get(trading_pair)
+        # OMS 7005 if quantity is outside maxValidBuy/SellVolume.
+        if rule is not None and amount > rule.max_order_size:
+            amount = super().quantize_order_amount(trading_pair, rule.max_order_size)
+        return amount
+
     def _is_request_exception_related_to_time_synchronizer(self, request_exception: Exception):
         return False
 
@@ -338,6 +346,9 @@ class MofidExchange(ExchangePyBase):
                 min_buy = Decimal(str(rule.get("minValidBuyVolume", 1)))
                 min_sell = Decimal(str(rule.get("minValidSellVolume", 1)))
                 min_order_size = min(min_buy, min_sell)
+                max_buy = Decimal(str(rule.get("maxValidBuyVolume", "1e5")))
+                max_sell = Decimal(str(rule.get("maxValidSellVolume", "1e5")))
+                max_order_size = min(max_buy, max_sell)
                 tick_size = Decimal(str(rule.get("minDealablePrice", 1)))
                 step_size = Decimal(str(rule.get("minDealableCount", 1)))
                 # Broker enforces min sell notional (~500k IRR) server-side; leave loose here.
@@ -354,6 +365,7 @@ class MofidExchange(ExchangePyBase):
                     TradingRule(
                         trading_pair,
                         min_order_size=min_order_size,
+                        max_order_size=max_order_size,
                         min_price_increment=tick_size,
                         min_base_amount_increment=step_size,
                         min_notional_size=min_notional,

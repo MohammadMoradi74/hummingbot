@@ -204,6 +204,7 @@ class MofidExchangeTests(AbstractExchangeConnectorTests.ExchangeConnectorTests):
         return TradingRule(
             trading_pair=self.trading_pair,
             min_order_size=Decimal(str(rule["minValidBuyVolume"])),
+            max_order_size=Decimal(str(rule["maxValidBuyVolume"])),
             min_price_increment=Decimal(str(rule["minDealablePrice"])),
             min_base_amount_increment=Decimal(str(rule["minDealableCount"])),
             min_notional_size=Decimal("1"),
@@ -542,6 +543,24 @@ class MofidExchangeTests(AbstractExchangeConnectorTests.ExchangeConnectorTests):
                 price=Decimal("1000"),
             ))
         self.assertIn("SymbolIsCloseError (cached)", str(cm.exception))
+
+    def test_format_trading_rules_maps_max_valid_volume(self):
+        rules = self.async_run_with_timeout(
+            self.exchange._format_trading_rules(self.all_symbols_request_mock_response)
+        )
+        self.assertEqual(1, len(rules))
+        self.assertEqual(Decimal("100000"), rules[0].max_order_size)
+
+    def test_quantize_order_amount_caps_to_max_order_size(self):
+        pair = self.trading_pair
+        self.exchange._trading_rules[pair] = TradingRule(
+            trading_pair=pair,
+            min_order_size=Decimal("1"),
+            max_order_size=Decimal("100000"),
+            min_base_amount_increment=Decimal("1"),
+        )
+        self.assertEqual(Decimal("100000"), self.exchange.quantize_order_amount(pair, Decimal("160479")))
+        self.assertEqual(Decimal("50"), self.exchange.quantize_order_amount(pair, Decimal("50")))
 
     def test_format_trading_rules_skips_session_closed_isin(self):
         isin = self.exchange_symbol_for_tokens(self.base_asset, self.quote_asset)
